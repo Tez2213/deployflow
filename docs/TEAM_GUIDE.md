@@ -32,7 +32,7 @@ build the site on their laptop, open AWS, upload the files by hand, hope nothing
 | **Next.js** | A framework for building websites | Our website and dashboard page |
 | **AWS S3** | Unlimited online storage for files | Hosts the 3 websites and stores every release |
 | **AWS CloudFront** | Copies of the site in cities worldwide (a CDN) | Written in code, switched off until AWS verifies the account |
-| **Terraform** | A recipe that creates AWS resources from code | Creates all ~70 AWS resources |
+| **Terraform** | A recipe that creates AWS resources from code | Creates all ~80 AWS resources |
 | **AWS IAM** | ID cards and permissions | A separate "ID card" (role) for build, dev, staging and prod |
 | **OIDC** | "Login with GitHub" for AWS | GitHub gets 1-hour AWS access; no passwords stored |
 | **AWS Lambda** | Code that runs only when called; no server | Health check every 5 minutes, and the dashboard's data |
