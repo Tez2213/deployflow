@@ -30,7 +30,7 @@ export function timeAgo(iso?: string | null, now: Date = new Date()): string {
 
 export type Tone = "ok" | "bad" | "run" | "wait" | "idle";
 
-// Map any AWS status string (CodePipeline, CodeBuild, our deploy records) to a UI tone.
+// Map any status string (GitHub Actions, our deploy records, health probes) to a UI tone.
 export function statusTone(status?: string | null): Tone {
   switch ((status || "").toUpperCase()) {
     case "SUCCEEDED":
@@ -46,9 +46,10 @@ export function statusTone(status?: string | null): Tone {
       return "bad";
     case "INPROGRESS":
     case "IN_PROGRESS":
-    case "STOPPING":
+    case "QUEUED":
       return "run";
-    case "SUPERSEDED":
+    case "WAITING_APPROVAL":
+    case "WAITING":
     case "ROLLED_BACK":
     case "ROLLBACK":
       return "wait";

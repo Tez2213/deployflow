@@ -87,19 +87,21 @@ export function Dashboard() {
           {/* 2. Current state of every pipeline stage */}
           <div className="panel">
             <div className="panel-h">
-              <h3>Pipeline stages · {data.pipeline.name}</h3>
-              <a href={data.pipeline.consoleUrl} target="_blank" rel="noreferrer">Open in AWS console ↗</a>
+              <h3>
+                Pipeline stages · {data.pipeline.latestRun ? `run #${data.pipeline.latestRun.number}` : data.pipeline.name}
+              </h3>
+              <a href={data.pipeline.latestRun?.url ?? data.pipeline.consoleUrl} target="_blank" rel="noreferrer">Open in GitHub Actions ↗</a>
             </div>
             <div className="stages">
               {data.pipeline.stages.map((s) => (
                 <div className="stage" key={s.name}>
-                  <h4>{s.name}</h4>
+                  <h4>{s.url ? <a href={s.url} target="_blank" rel="noreferrer">{s.name}</a> : s.name}</h4>
                   <Status value={s.status} />
                   <div className="acts">
                     {s.actions.map((a) => (
                       <div key={a.name} title={a.summary ?? ""}>
                         <span>{a.name}</span>
-                        <span>{a.status ? a.status.toLowerCase() : "—"}</span>
+                        <span className={`tone-${a.status ? a.status.toLowerCase() : "none"}`}>{a.status === "SUCCEEDED" ? "✓" : a.status === "FAILED" ? "✗" : a.status ? "…" : "—"}</span>
                       </div>
                     ))}
                   </div>
@@ -115,6 +117,7 @@ export function Dashboard() {
               const lat = data.metrics.latency[name] ?? [];
               const req = data.metrics.requests[name] ?? [];
               const total = req.reduce((a, p) => a + p.v, 0);
+              const probes = data.metrics.probes?.[name] ?? 0;
               return (
                 <div key={name} className="card metric">
                   <h4>{name} · response time (24h)</h4>
@@ -123,7 +126,11 @@ export function Dashboard() {
                   </div>
                   <Sparkline points={lat} color={color(name)} />
                   <div className="dim" style={{ fontSize: 12.5, marginTop: 6 }}>
-                    CloudFront requests (24h): <b style={{ color: "var(--text)" }}>{total}</b>
+                    {data.cdn === "CloudFront" ? (
+                      <>CloudFront requests (24h): <b style={{ color: "var(--text)" }}>{total}</b></>
+                    ) : (
+                      <>Health probes (24h): <b style={{ color: "var(--text)" }}>{probes}</b> · every 5 min</>
+                    )}
                   </div>
                 </div>
               );
@@ -133,18 +140,19 @@ export function Dashboard() {
           {/* 4. Pipeline executions = Git commit history going through CI/CD */}
           <div className="panel">
             <div className="panel-h">
-              <h3>Pipeline executions & commits</h3>
+              <h3>Workflow runs & commits</h3>
               <a href={data.repoUrl} target="_blank" rel="noreferrer">GitHub repo ↗</a>
             </div>
             <div className="tablewrap">
               {data.pipeline.executions.length ? (
                 <table>
                   <thead>
-                    <tr><th>Status</th><th>Commit</th><th>Message</th><th>Trigger</th><th>Started</th><th>Duration</th></tr>
+                    <tr><th>Run</th><th>Status</th><th>Commit</th><th>Message</th><th>Trigger</th><th>Started</th><th>Duration</th></tr>
                   </thead>
                   <tbody>
                     {data.pipeline.executions.map((x) => (
                       <tr key={x.id}>
+                        <td className="mono">{x.runUrl ? <a href={x.runUrl} target="_blank" rel="noreferrer">#{x.runNumber}</a> : "—"}</td>
                         <td><Status value={x.status} /></td>
                         <td className="mono">
                           {x.commitUrl ? <a href={x.commitUrl} target="_blank" rel="noreferrer">{shortSha(x.commitId)}</a> : shortSha(x.commitId)}
@@ -157,7 +165,7 @@ export function Dashboard() {
                     ))}
                   </tbody>
                 </table>
-              ) : <div className="empty">No pipeline executions yet. Push a commit to start one.</div>}
+              ) : <div className="empty">No workflow runs yet. Push a commit to start one.</div>}
             </div>
           </div>
 
@@ -184,17 +192,17 @@ export function Dashboard() {
               </div>
             </div>
 
-            {/* 6. CodeBuild history */}
+            {/* 6. Build history (GitHub Actions build job, recorded in DynamoDB) */}
             <div className="panel" style={{ marginBottom: 0 }}>
-              <div className="panel-h"><h3>Build history</h3><span className="dim" style={{ fontSize: 12 }}>CodeBuild</span></div>
+              <div className="panel-h"><h3>Build history</h3><span className="dim" style={{ fontSize: 12 }}>GitHub Actions · DynamoDB</span></div>
               <div className="tablewrap">
                 {data.builds.length ? (
                   <table>
-                    <thead><tr><th>Project</th><th>Status</th><th>Duration</th><th>Logs</th></tr></thead>
+                    <thead><tr><th>Release</th><th>Status</th><th>Duration</th><th>Logs</th></tr></thead>
                     <tbody>
                       {data.builds.map((b) => (
                         <tr key={b.id}>
-                          <td className="mono" style={{ fontSize: 12.5 }}>{b.project.replace("deployflow-", "")}</td>
+                          <td className="mono" style={{ fontSize: 12.5 }}>{b.project}</td>
                           <td><Status value={b.status} /></td>
                           <td>{formatDuration(b.durationSec)}</td>
                           <td>{b.logsUrl ? <a href={b.logsUrl} target="_blank" rel="noreferrer">logs ↗</a> : "—"}</td>
@@ -207,8 +215,9 @@ export function Dashboard() {
             </div>
           </div>
           <p className="dim" style={{ fontSize: 12, margin: "18px 0 48px" }}>
-            Data generated by AWS Lambda at {new Date(data.generatedAt).toLocaleTimeString()} from CodePipeline,
-            CodeBuild, DynamoDB and CloudWatch APIs.
+            Data generated by AWS Lambda at {new Date(data.generatedAt).toLocaleTimeString()} from the GitHub Actions
+            API, DynamoDB, CloudWatch and live probes of each environment ({data.cdn}).
+            {data.errors?.length ? ` Partial data: ${data.errors.join(", ")}` : ""}
           </p>
         </>
       )}

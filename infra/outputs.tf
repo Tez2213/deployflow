@@ -15,19 +15,26 @@ output "api_url" {
   value = "${aws_apigatewayv2_api.dashboard.api_endpoint}/status"
 }
 
-output "pipeline_name" {
-  value = aws_codepipeline.main.name
+output "releases_bucket" {
+  value = aws_s3_bucket.releases.bucket
 }
 
-output "pipeline_console_url" {
-  value = "https://${var.region}.console.aws.amazon.com/codesuite/codepipeline/pipelines/${aws_codepipeline.main.name}/view?region=${var.region}"
+output "deployments_table" {
+  value = aws_dynamodb_table.deployments.name
 }
 
-output "github_connection_arn" {
-  description = "Authorize this once in the console (status must become AVAILABLE)"
-  value       = aws_codeconnections_connection.github.arn
+output "sns_topic_arn" {
+  value = aws_sns_topic.notifications.arn
 }
 
-output "github_connection_console_url" {
-  value = "https://${var.region}.console.aws.amazon.com/codesuite/settings/connections?region=${var.region}"
+output "gha_build_role_arn" {
+  value = aws_iam_role.gha_build.arn
+}
+
+output "gha_deploy_role_arns" {
+  value = { for e in var.environments : e => aws_iam_role.gha_deploy[e].arn }
+}
+
+output "cloudwatch_dashboard_url" {
+  value = "https://${var.region}.console.aws.amazon.com/cloudwatch/home?region=${var.region}#dashboards/dashboard/DeployFlow"
 }

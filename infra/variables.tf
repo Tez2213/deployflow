@@ -33,3 +33,9 @@ variable "notification_email" {
   type        = string
   default     = "tejasvi.2428it1079@kiet.edu"
 }
+
+variable "use_cloudfront" {
+  description = "Serve each environment through CloudFront. Needs a CloudFront-verified AWS account; false = S3 website endpoints."
+  type        = bool
+  default     = false
+}

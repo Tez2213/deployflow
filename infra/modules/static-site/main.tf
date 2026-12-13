@@ -13,12 +13,22 @@ resource "aws_s3_bucket" "site" {
   force_destroy = true # lets `terraform destroy` empty the bucket after the exam
 }
 
+# CloudFront mode: bucket fully private (only CloudFront can read it).
+# S3-website mode: objects must be publicly readable, so public *policies* are allowed (ACLs stay blocked).
 resource "aws_s3_bucket_public_access_block" "site" {
   bucket                  = aws_s3_bucket.site.id
   block_public_acls       = true
-  block_public_policy     = true
   ignore_public_acls      = true
-  restrict_public_buckets = true
+  block_public_policy     = var.use_cloudfront
+  restrict_public_buckets = var.use_cloudfront
+}
+
+# ---------- S3 static website hosting (used while use_cloudfront = false) ----------
+resource "aws_s3_bucket_website_configuration" "site" {
+  count  = var.use_cloudfront ? 0 : 1
+  bucket = aws_s3_bucket.site.id
+  index_document { suffix = "index.html" } # also resolves /dashboard/ -> /dashboard/index.html
+  error_document { key = "404.html" }
 }
 
 resource "aws_s3_bucket_ownership_controls" "site" {
@@ -50,6 +60,8 @@ resource "aws_s3_bucket_lifecycle_configuration" "site" {
 
 # ---------- CloudFront ----------
 resource "aws_cloudfront_origin_access_control" "site" {
+  count = var.use_cloudfront ? 1 : 0
+
   name                              = "${local.name}-oac"
   description                       = "CloudFront -> S3 access for ${local.name}"
   origin_access_control_origin_type = "s3"
@@ -60,6 +72,8 @@ resource "aws_cloudfront_origin_access_control" "site" {
 # Static export writes /dashboard/index.html. S3 REST origins do not resolve "index.html"
 # for sub-folders, so this tiny function rewrites /dashboard/ -> /dashboard/index.html at the edge.
 resource "aws_cloudfront_function" "rewrite" {
+  count = var.use_cloudfront ? 1 : 0
+
   name    = "${local.name}-index-rewrite"
   runtime = "cloudfront-js-2.0"
   publish = true
@@ -82,6 +96,8 @@ data "aws_cloudfront_response_headers_policy" "security" {
 }
 
 resource "aws_cloudfront_distribution" "site" {
+  count = var.use_cloudfront ? 1 : 0
+
   enabled             = true
   comment             = "${local.name} static website"
   default_root_object = "index.html"
@@ -92,7 +108,7 @@ resource "aws_cloudfront_distribution" "site" {
   origin {
     origin_id                = "s3-${local.name}"
     domain_name              = aws_s3_bucket.site.bucket_regional_domain_name
-    origin_access_control_id = aws_cloudfront_origin_access_control.site.id
+    origin_access_control_id = aws_cloudfront_origin_access_control.site[0].id
   }
 
   default_cache_behavior {
@@ -106,7 +122,7 @@ resource "aws_cloudfront_distribution" "site" {
 
     function_association {
       event_type   = "viewer-request"
-      function_arn = aws_cloudfront_function.rewrite.arn
+      function_arn = aws_cloudfront_function.rewrite[0].arn
     }
   }
 
@@ -135,10 +151,12 @@ resource "aws_cloudfront_distribution" "site" {
   tags = { Environment = var.env }
 }
 
-# Only THIS CloudFront distribution may read the bucket (no public access at all).
+# CloudFront mode: only THIS distribution may read, and plain HTTP access to S3 is denied.
+# S3-website mode: anyone may READ objects (GET only) - no list, write or delete.
+# (The S3 website endpoint is HTTP-only, so the HTTPS-only deny cannot be used in that mode.)
 resource "aws_s3_bucket_policy" "site" {
   bucket = aws_s3_bucket.site.id
-  policy = jsonencode({
+  policy = var.use_cloudfront ? jsonencode({
     Version = "2012-10-17"
     Statement = [
       {
@@ -147,7 +165,7 @@ resource "aws_s3_bucket_policy" "site" {
         Principal = { Service = "cloudfront.amazonaws.com" }
         Action    = "s3:GetObject"
         Resource  = "${aws_s3_bucket.site.arn}/*"
-        Condition = { StringEquals = { "AWS:SourceArn" = aws_cloudfront_distribution.site.arn } }
+        Condition = { StringEquals = { "AWS:SourceArn" = aws_cloudfront_distribution.site[0].arn } }
       },
       {
         Sid       = "DenyInsecureTransport"
@@ -158,6 +176,15 @@ resource "aws_s3_bucket_policy" "site" {
         Condition = { Bool = { "aws:SecureTransport" = "false" } }
       }
     ]
+    }) : jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "PublicReadForWebsite"
+      Effect    = "Allow"
+      Principal = "*"
+      Action    = "s3:GetObject"
+      Resource  = "${aws_s3_bucket.site.arn}/*"
+    }]
   })
   depends_on = [aws_s3_bucket_public_access_block.site]
 }

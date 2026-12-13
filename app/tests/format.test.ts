@@ -27,6 +27,8 @@ test("statusTone maps AWS statuses", () => {
   assert.equal(statusTone("FAILED"), "bad");
   assert.equal(statusTone("InProgress"), "run");
   assert.equal(statusTone("ROLLED_BACK"), "wait");
+  assert.equal(statusTone("WAITING_APPROVAL"), "wait");
+  assert.equal(statusTone("SKIPPED"), "idle");
   assert.equal(statusTone(undefined), "idle");
 });
 

@@ -10,6 +10,7 @@ module "site" {
   source   = "./modules/static-site"
   for_each = local.envs
 
-  project = var.project
-  env     = each.key
+  project        = var.project
+  env            = each.key
+  use_cloudfront = var.use_cloudfront
 }

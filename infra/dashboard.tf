@@ -49,7 +49,7 @@ data "aws_iam_policy_document" "lambda_assume" {
   }
 }
 
-# ---------- API Lambda (read-only access) ----------
+# ---------- API Lambda (read-only access; GitHub data comes from the public GitHub REST API) ----------
 resource "aws_cloudwatch_log_group" "api" {
   name              = "/aws/lambda/${var.project}-api"
   retention_in_days = 14
@@ -69,16 +69,6 @@ resource "aws_iam_role_policy" "api" {
         Effect   = "Allow"
         Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
         Resource = "${aws_cloudwatch_log_group.api.arn}:*"
-      },
-      {
-        Effect   = "Allow"
-        Action   = ["codepipeline:GetPipelineState", "codepipeline:ListPipelineExecutions"]
-        Resource = aws_codepipeline.main.arn
-      },
-      {
-        Effect   = "Allow"
-        Action   = ["codebuild:ListBuildsForProject", "codebuild:BatchGetBuilds"]
-        Resource = concat([aws_codebuild_project.build.arn], [for p in aws_codebuild_project.deploy : p.arn])
       },
       {
         Effect   = "Allow"
@@ -107,10 +97,9 @@ resource "aws_lambda_function" "api" {
 
   environment {
     variables = {
-      PIPELINE_NAME     = aws_codepipeline.main.name
+      GITHUB_REPO       = var.github_repo
+      WORKFLOW_FILE     = "deploy.yml"
       DEPLOYMENTS_TABLE = aws_dynamodb_table.deployments.name
-      REPO_URL          = "https://github.com/${var.github_repo}"
-      BUILD_PROJECTS    = jsonencode(concat([aws_codebuild_project.build.name], [for e in var.environments : aws_codebuild_project.deploy[e].name]))
       ENVIRONMENTS      = jsonencode(local.env_targets)
     }
   }
@@ -268,26 +257,11 @@ resource "aws_cloudwatch_metric_alarm" "availability" {
   ok_actions          = [aws_sns_topic.notifications.arn]
 }
 
-resource "aws_cloudwatch_metric_alarm" "build_failed" {
-  alarm_name          = "${var.project}-build-failed"
-  alarm_description   = "The CI build/test stage failed"
-  namespace           = "AWS/CodeBuild"
-  metric_name         = "FailedBuilds"
-  dimensions          = { ProjectName = aws_codebuild_project.build.name }
-  statistic           = "Sum"
-  period              = 300
-  evaluation_periods  = 1
-  comparison_operator = "GreaterThanOrEqualToThreshold"
-  threshold           = 1
-  treat_missing_data  = "notBreaching"
-  alarm_actions       = [aws_sns_topic.notifications.arn]
-}
-
 # ---------- CloudWatch dashboard (for the AWS console demo) ----------
 resource "aws_cloudwatch_dashboard" "main" {
   dashboard_name = "DeployFlow"
   dashboard_body = jsonencode({
-    widgets = [
+    widgets = concat([
       {
         type = "metric", x = 0, y = 0, width = 12, height = 6
         properties = {
@@ -301,24 +275,13 @@ resource "aws_cloudwatch_dashboard" "main" {
           title   = "Latency (ms)", region = var.region, stat = "Average", period = 300
           metrics = [for e in var.environments : ["DeployFlow", "LatencyMs", "Environment", e]]
         }
-      },
-      {
-        type = "metric", x = 0, y = 6, width = 12, height = 6
+      }
+      ], var.use_cloudfront ? [{
+        type = "metric", x = 0, y = 6, width = 24, height = 6
         properties = {
           title   = "CloudFront requests", region = "us-east-1", stat = "Sum", period = 3600
           metrics = [for e in var.environments : ["AWS/CloudFront", "Requests", "DistributionId", module.site[e].distribution_id, "Region", "Global", { label = e }]]
         }
-      },
-      {
-        type = "metric", x = 12, y = 6, width = 12, height = 6
-        properties = {
-          title = "CodeBuild builds", region = var.region, stat = "Sum", period = 3600
-          metrics = [
-            ["AWS/CodeBuild", "SucceededBuilds", "ProjectName", aws_codebuild_project.build.name],
-            ["AWS/CodeBuild", "FailedBuilds", "ProjectName", aws_codebuild_project.build.name]
-          ]
-        }
-      }
-    ]
+    }] : [])
   })
 }

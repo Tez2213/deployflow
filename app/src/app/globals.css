@@ -163,3 +163,4 @@ td a { color: var(--accent); }
 .empty { padding: 26px 20px; color: var(--dim); text-align: center; font-size: 14px; }
 .skeleton { background: linear-gradient(90deg, var(--card) 0%, var(--card-2) 50%, var(--card) 100%); background-size: 200% 100%; animation: shimmer 1.4s infinite; border-radius: var(--radius); height: 120px; margin-bottom: 16px; }
 @keyframes shimmer { to { background-position: -200% 0; } }
+.tone-succeeded{color:var(--ok)}.tone-failed{color:var(--bad)}.tone-in_progress,.tone-queued{color:var(--run)}

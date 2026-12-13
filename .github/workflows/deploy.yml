@@ -1,0 +1,127 @@
+# DeployFlow CI/CD
+#   push to main -> Build & Test -> Deploy dev -> Deploy staging -> (manual approval) -> Deploy prod
+# AWS access uses OIDC: GitHub gives each job a short-lived token, AWS IAM trusts it per environment.
+# No AWS access keys are stored in GitHub.
+name: DeployFlow CI/CD
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "**/*.md"]
+  workflow_dispatch:
+
+permissions:
+  id-token: write # needed to request the OIDC token
+  contents: read
+
+concurrency:
+  group: deployflow-release
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+
+jobs:
+  build:
+    name: Build & Test
+    runs-on: ubuntu-latest
+    outputs:
+      release_id: ${{ steps.meta.outputs.release_id }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Release metadata
+        id: meta
+        run: |
+          echo "release_id=r${{ github.run_number }}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
+
+      - name: AWS credentials (OIDC, build role)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.BUILD_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install dependencies
+        working-directory: app
+        run: npm ci --no-fund
+
+      - name: Security audit (fail on critical vulnerabilities)
+        working-directory: app
+        run: npm audit --omit=dev --audit-level=critical
+
+      - name: Type check
+        working-directory: app
+        run: npm run typecheck
+
+      - name: Unit tests
+        working-directory: app
+        run: npm test
+
+      - name: Build static site (next build -> out/)
+        working-directory: app
+        run: npm run build
+
+      - name: Post-build tests
+        working-directory: app
+        run: npm run test:build
+
+      - name: Package release
+        env:
+          RELEASE_ID: ${{ steps.meta.outputs.release_id }}
+          COMMIT_ID: ${{ github.sha }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message || 'manual run' }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash scripts/package-release.sh
+
+      - name: Upload immutable release to S3
+        run: aws s3 sync dist/ "s3://${{ vars.RELEASES_BUCKET }}/releases/${{ steps.meta.outputs.release_id }}/" --only-show-errors
+
+      - name: Record build result
+        if: always()
+        env:
+          STATUS: ${{ job.status == 'success' && 'SUCCEEDED' || 'FAILED' }}
+          RELEASE_ID: ${{ steps.meta.outputs.release_id }}
+          STARTED: ${{ steps.meta.outputs.started }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message || 'manual run' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          aws dynamodb put-item --table-name "${{ vars.DEPLOYMENTS_TABLE }}" --item "$(node -e '
+            const e = process.env;
+            console.log(JSON.stringify({ env:{S:"build"}, deployedAt:{S:new Date().toISOString().replace(/\.\d+Z$/,"Z")},
+              releaseId:{S:e.RELEASE_ID}, commitId:{S:e.GITHUB_SHA}, commitMessage:{S:e.COMMIT_MESSAGE.split("\n")[0]||"-"},
+              status:{S:e.STATUS}, type:{S:"build"}, durationSec:{N:String(Math.round(Date.now()/1000) - Number(e.STARTED))},
+              buildId:{S:e.RUN_URL} }));')"
+
+  deploy-dev:
+    name: Deploy dev
+    needs: build
+    uses: ./.github/workflows/_deploy.yml
+    with:
+      environment: dev
+      release_id: ${{ needs.build.outputs.release_id }}
+
+  deploy-staging:
+    name: Deploy staging
+    needs: [build, deploy-dev]
+    uses: ./.github/workflows/_deploy.yml
+    with:
+      environment: staging
+      release_id: ${{ needs.build.outputs.release_id }}
+      notify_approval: true
+
+  # The "prod" GitHub Environment has a required reviewer: the job waits here until approved.
+  deploy-prod:
+    name: Deploy prod
+    needs: [build, deploy-staging]
+    uses: ./.github/workflows/_deploy.yml
+    with:
+      environment: prod
+      release_id: ${{ needs.build.outputs.release_id }}

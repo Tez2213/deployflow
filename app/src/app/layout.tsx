@@ -11,7 +11,7 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 export const metadata: Metadata = {
   title: "DeployFlow — Multi-Environment CI/CD on AWS",
   description:
-    "Automated CI/CD for a static Next.js site: GitHub → CodePipeline → CodeBuild → S3 + CloudFront across dev, staging and prod.",
+    "Automated CI/CD for a static Next.js site: GitHub Actions → S3 (+ CloudFront) across dev, staging and prod, provisioned with Terraform.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -25,7 +25,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <footer className="footer">
             <div className="wrap">
               <span>DeployFlow · IT317E DevOps Engineering · End-Semester Project</span>
-              <span>Next.js · CodePipeline · CodeBuild · S3 · CloudFront · Terraform</span>
+              <span>Next.js · GitHub Actions · S3 · CloudFront · Lambda · Terraform</span>
             </div>
           </footer>
         </EnvProvider>

@@ -1,0 +1,55 @@
+# Reusable deploy job — the same steps for every environment.
+# Each environment's AWS role, bucket and URL come from that GitHub Environment's variables.
+name: deploy-environment
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+      release_id:
+        type: string
+        required: true
+      notify_approval:
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    name: deploy
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ vars.SITE_URL }}
+    env:
+      BUCKET: ${{ vars.BUCKET }}
+      SITE_URL: ${{ vars.SITE_URL }}
+      DISTRIBUTION_ID: ${{ vars.DISTRIBUTION_ID }}
+      API_URL: ${{ vars.API_URL }}
+      RELEASES_BUCKET: ${{ vars.RELEASES_BUCKET }}
+      DEPLOYMENTS_TABLE: ${{ vars.DEPLOYMENTS_TABLE }}
+      SNS_TOPIC_ARN: ${{ vars.SNS_TOPIC_ARN }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: AWS credentials (OIDC, ${{ inputs.environment }} role)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Deploy ${{ inputs.release_id }} to ${{ inputs.environment }} (auto-rollback on failure)
+        run: bash scripts/deploy.sh deploy "${{ inputs.environment }}" "${{ inputs.release_id }}"
+
+      - name: Ask for production approval
+        if: inputs.notify_approval
+        run: |
+          aws sns publish --topic-arn "$SNS_TOPIC_ARN" \
+            --subject "[DeployFlow] ${{ inputs.release_id }} is waiting for PROD approval" \
+            --message "Release ${{ inputs.release_id }} passed dev and staging. Check staging: $SITE_URL  then approve the prod deployment here: $RUN_URL"

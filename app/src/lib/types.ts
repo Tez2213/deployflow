@@ -15,6 +15,7 @@ export type Point = { t: string; v: number };
 
 export type Stage = {
   name: string;
+  url?: string;
   status: string | null;
   lastChanged: string | null;
   actions: { name: string; status: string | null; summary: string | null }[];
@@ -30,6 +31,8 @@ export type Execution = {
   commitId: string | null;
   commitMessage: string | null;
   commitUrl: string | null;
+  runUrl?: string;
+  runNumber?: number;
 };
 
 export type Build = {
@@ -67,7 +70,13 @@ export type EnvHealth = {
 
 export type DashboardData = {
   generatedAt: string;
-  pipeline: { name: string; consoleUrl: string; stages: Stage[]; executions: Execution[] };
+  pipeline: {
+    name: string;
+    consoleUrl: string;
+    latestRun: { number: number; url: string } | null;
+    stages: Stage[];
+    executions: Execution[];
+  };
   builds: Build[];
   deployments: Deployment[];
   environments: EnvHealth[];
@@ -75,6 +84,9 @@ export type DashboardData = {
     availability: Record<string, Point[]>;
     latency: Record<string, Point[]>;
     requests: Record<string, Point[]>;
+    probes: Record<string, number>;
   };
   repoUrl: string;
+  cdn: string;
+  errors: string[];
 };

@@ -1,0 +1,52 @@
+# Manual rollback: Actions tab -> "DeployFlow Rollback" -> Run workflow -> pick environment.
+# Re-deploys an earlier immutable release from S3 (nothing is rebuilt).
+name: DeployFlow Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to roll back
+        type: choice
+        options: [dev, staging, prod]
+        required: true
+      release_id:
+        description: "Release to restore (empty = previous good release)"
+        type: string
+        required: false
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deployflow-release
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    name: Rollback ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ vars.SITE_URL }}
+    env:
+      BUCKET: ${{ vars.BUCKET }}
+      SITE_URL: ${{ vars.SITE_URL }}
+      DISTRIBUTION_ID: ${{ vars.DISTRIBUTION_ID }}
+      API_URL: ${{ vars.API_URL }}
+      RELEASES_BUCKET: ${{ vars.RELEASES_BUCKET }}
+      DEPLOYMENTS_TABLE: ${{ vars.DEPLOYMENTS_TABLE }}
+      SNS_TOPIC_ARN: ${{ vars.SNS_TOPIC_ARN }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Roll back ${{ inputs.environment }}
+        env:
+          TARGET_ENV: ${{ inputs.environment }}
+          TARGET_RELEASE: ${{ inputs.release_id }}
+        run: bash scripts/deploy.sh rollback "$TARGET_ENV" "$TARGET_RELEASE"
