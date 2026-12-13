@@ -25,7 +25,10 @@ data "aws_iam_policy_document" "trust_build" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:ref:refs/heads/${var.github_branch}"] # only the main branch can build
+      values = [ # only the main branch can build (classic + immutable subject formats)
+        "repo:${var.github_repo}:ref:refs/heads/${var.github_branch}",
+        "${var.github_immutable_subject}:ref:refs/heads/${var.github_branch}",
+      ]
     }
   }
 }
@@ -46,7 +49,10 @@ data "aws_iam_policy_document" "trust_deploy" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:environment:${each.key}"] # only jobs running in THIS GitHub Environment
+      values = [ # only jobs running in THIS GitHub Environment
+        "repo:${var.github_repo}:environment:${each.key}",
+        "${var.github_immutable_subject}:environment:${each.key}",
+      ]
     }
   }
 }

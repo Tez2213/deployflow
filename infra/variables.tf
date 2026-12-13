@@ -39,3 +39,9 @@ variable "use_cloudfront" {
   type        = bool
   default     = false
 }
+
+variable "github_immutable_subject" {
+  description = "GitHub's immutable OIDC subject prefix for the repo (owner@id/repo@id). See: gh api repos/OWNER/REPO/actions/oidc/customization/sub"
+  type        = string
+  default     = "repo:Tez2213@178496036/deployflow@1495211341"
+}
