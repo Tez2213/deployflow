@@ -1,1 +1,1 @@
-{ "failHealthCheckIn": [] }
+{ "failHealthCheckIn": ["staging"] }
