@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ReleaseStrip } from "@/components/ReleaseStrip";
 
 const flow = [
-  { k: "Source", t: "GitHub push", d: "A commit to main starts the GitHub Actions workflow." },
+  { k: "Source", t: "GitHub push", d: "A commit to main starts the GitHub Actions workflow" },
   { k: "CI", t: "Build & Test", d: "Audit, type-check, unit tests and a single build, stored as an immutable release in S3." },
   { k: "CD · 1", t: "Deploy Dev", d: "Release synced to the dev bucket, then health checked." },
   { k: "CD · 2", t: "Deploy Staging", d: "Same artifact promoted to staging and verified again." },
