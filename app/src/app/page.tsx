@@ -18,7 +18,7 @@ const features = [
   { i: "⚡", t: "Smart caching", d: "Hashed assets are cached for a year and HTML is always revalidated. CloudFront invalidation runs when the CDN is on." },
   { i: "🔐", t: "DevSecOps", d: "OIDC instead of stored keys, a separate IAM role per environment, encryption, npm audit and least privilege." },
   { i: "📈", t: "Live monitoring", d: "A scheduled Lambda probes every environment and publishes CloudWatch metrics and alarms." },
-  { i: "🔔", t: "Notifications", d: "EventBridge routes pipeline success, failure and approval events to email via SNS." },
+  { i: "🔔", t: "Notifications", d: "EventBridge routes pipeline success, failure and approval events to email via SNS.." },
 ];
 
 const envs = [
