@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ReleaseStrip } from "@/components/ReleaseStrip";
+import { ReleaseStrip } from "@/components/ReleaseStrip
 
 const flow = [
   { k: "Source", t: "GitHub push", d: "A commit to main starts the GitHub Actions workflow" },
